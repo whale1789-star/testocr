@@ -281,9 +281,9 @@ $("cam").onclick=async()=>{
   $("cam").disabled=false;
 };
 $("close").onclick=stop;
-// 浮動結果：成績顯示 4 秒後收起；需要確認的項目會留到處理完
+// 浮動結果：成績顯示 2 秒後收起；需要確認的項目會留到處理完
 let toast=0;
-new MutationObserver(()=>{const box=$("result");clearTimeout(toast);box.classList.toggle("show",box.childNodes.length>0);if(!$("okbtn"))toast=setTimeout(()=>box.classList.remove("show"),4000)}).observe($("result"),{childList:true});
+new MutationObserver(()=>{const box=$("result");clearTimeout(toast);box.classList.toggle("show",box.childNodes.length>0);if(!$("okbtn"))toast=setTimeout(()=>box.classList.remove("show"),2000)}).observe($("result"),{childList:true});
 document.addEventListener("visibilitychange",()=>{if(document.hidden)stop()});
 function list(){$("list").innerHTML=S.recs.length?"<table><tr><th>座號</th><th>分數</th><th>答對</th><th>考試</th></tr>"+S.recs.map(r=>`<tr><td>${esc(r.id)}</td><td>${r.score}</td><td>${r.ok}/${r.n}</td><td>${esc(r.title)}</td></tr>`).join("")+"</table>":"<p>還沒有成績，拍第一張答案卡開始。</p>"}
 $("csv").onclick=async()=>{
