@@ -44,7 +44,7 @@ body.scanning #result.show{display:block;position:fixed;left:12px;right:12px;top
 <label>選項數<select id="opt"><option value="4">4 個（A–D）</option><option value="5">5 個（A–E）</option></select></label>
 <label>滿分<input id="full" type="number" min="1"></label>
 <label>學號幾碼（1–10）<input id="idn" type="number" min="1" max="10"></label>
-<label>快速輸入答案（例如 ABCDA，空格可忽略）<input id="quick" autocapitalize="characters"></label>
+<label>快速輸入答案（全單選：ABCDA；有複選時用逗號分題：A,B,ACD）<input id="quick" autocapitalize="characters"></label>
 <p id="left"></p><div id="key"></div>
 </section>
 
@@ -96,7 +96,7 @@ function draw(){
   g.textAlign="center";g.textBaseline="middle";
   g.font="bold 32px sans-serif";g.fillText(S.title,500,95);
   g.font="22px sans-serif";g.fillText("班級：__________　　姓名：______________",500,138);
-  g.font="18px sans-serif";g.fillText("座號／學號：每橫列塗一格。請用 2B 鉛筆或黑筆塗滿，每題限塗一格。",500,180);
+  g.font="18px sans-serif";g.fillText("座號／學號：每橫列塗一格。請用 2B 鉛筆或黑筆塗滿，單選題塗一格，複選題可塗多格。",500,180);
   const G=grid();
   const bubble=([x,y],t,r=15)=>{g.beginPath();g.arc(x,y,r,0,7);g.strokeStyle="#555";g.lineWidth=1.5;g.stroke();g.fillStyle="#aaa";g.font="13px sans-serif";g.fillText(t,x,y+1)};
   for(let c=0;c<S.idn;c++){g.fillStyle="#000";g.font="16px sans-serif";g.fillText("第"+(c+1)+"碼",140,idPos(c,0)[1]);for(let d=0;d<10;d++)bubble(idPos(c,d),d)}
@@ -104,19 +104,21 @@ function draw(){
 }
 function keyUI(){
   let h="";
-  for(let i=0;i<S.n;i++){h+=`<div class="q"><span>${i+1}</span>`;for(let o=0;o<S.opt;o++)h+=`<button data-i="${i}" data-o="${L[o]}" aria-pressed="${S.key[i]===L[o]}">${L[o]}</button>`;h+="</div>"}
+  for(let i=0;i<S.n;i++){h+=`<div class="q"><span>${i+1}</span>`;for(let o=0;o<S.opt;o++)h+=`<button data-i="${i}" data-o="${L[o]}" aria-pressed="${(S.key[i]||"").includes(L[o])}">${L[o]}</button>`;h+=((S.key[i]||"").length>1?"<small>複選</small>":"")+"</div>"}
   $("key").innerHTML=h;
   const m=missing();$("left").textContent=m?`還有 ${m} 題未設定答案`:"答案已設定完成";
 }
-const missing=()=>{let m=0;for(let i=0;i<S.n;i++)if(!S.key[i]||L.indexOf(S.key[i])>=S.opt)m++;return m};
+// 只留下有效選項，去重複並依 A–E 排序
+const norm=t=>[...L.slice(0,S.opt)].filter(c=>String(t).toUpperCase().includes(c)).join("");
+const missing=()=>{let m=0;for(let i=0;i<S.n;i++)if(!S.key[i]||norm(S.key[i])!==S.key[i])m++;return m};
 function refresh(){save();keyUI();draw()}
 ["title","n","opt","full","idn"].forEach(k=>{$(k).value=S[k];$(k).onchange=e=>{
   let v=e.target.value;
   if(k!=="title"){v=Math.round(+v)||1;if(k==="n")v=Math.min(100,Math.max(1,v));if(k==="idn")v=Math.min(10,Math.max(1,v));e.target.value=v}
   if((k==="n"||k==="opt")&&S.recs.length)$("left").textContent="";
   S[k]=v;refresh()}});
-$("quick").oninput=e=>{const a=e.target.value.toUpperCase().replace(/[^A-E]/g,"");[...a].slice(0,S.n).forEach((c,i)=>S.key[i]=c);refresh()};
-$("key").onclick=e=>{const d=e.target.dataset;if(d.o){S.key[d.i]=d.o;refresh()}};
+$("quick").oninput=e=>{const t=e.target.value.toUpperCase(),a=/[,，]/.test(t)?t.split(/[,，]/):[...t.replace(/[^A-E]/g,"")];a.slice(0,S.n).forEach((c,i)=>{if(norm(c))S.key[i]=norm(c)});refresh()};
+$("key").onclick=e=>{const d=e.target.dataset;if(d.o){const k=S.key[d.i]||"";S.key[d.i]=norm(k.includes(d.o)?k.replace(d.o,""):k+d.o);refresh()}};
 const tabs=[...document.querySelectorAll("nav button")];
 const show=t=>{document.querySelectorAll("section").forEach((s,i)=>s.hidden=i!==t);tabs.forEach((b,i)=>b.setAttribute("aria-selected",i===t))};
 tabs.forEach(b=>b.onclick=()=>{const t=+b.dataset.t;if(t!==2)stop();S.tab=t;save();show(t)});
@@ -200,15 +202,15 @@ function read(img){
     let sum=0,n=0;for(let dy=-r*.7;dy<=r*.7;dy+=1.5)for(let dx=-r*.7;dx<=r*.7;dx+=1.5){if(dx*dx+dy*dy>r*r*.49)continue;sum+=Math.max(0,1-lum(x+dx,y+dy)/paper);n++}
     return sum/n;
   };
-  const pick=(pts,labels,r=15)=>{
-    const v=pts.map(p=>dark(p,r)),base=Math.min(...v),diff=v.map(x=>x-base),max=Math.max(...diff),min=+S.sens||.09;
+  const pick=(pts,labels,r=15,multi=false)=>{
+    const v=pts.map(p=>dark(p,r)),base=Math.min(...v,.06),diff=v.map(x=>x-base),max=Math.max(...diff),min=+S.sens||.09;
     const on=diff.map((x,i)=>x>=min&&x>=max*.55?i:-1).filter(i=>i>=0);
     const doubt=diff.some((x,i)=>!on.includes(i)&&x>Math.max(min*.6,max*.35));
     g.lineWidth=2;g.strokeStyle="#00a878";on.forEach(i=>{const [u,y]=T(...pts[i]);g.beginPath();g.arc(u,y,w*r/900,0,7);g.stroke()});
-    return {a:on.length===1?labels[on[0]]:on.length?"多":"",warn:on.length!==1||doubt};
+    return {a:labels===L?on.map(i=>L[i]).join(""):on.length===1?labels[on[0]]:on.length?"?":"",warn:!on.length||doubt||(!multi&&on.length>1)};
   };
-  const id=[...Array(S.idn).keys()].map(c=>pick([...Array(10).keys()].map(d=>idPos(c,d)),"0123456789").a).join("").replace(/多/g,"?");
-  const ans=[...Array(S.n).keys()].map(i=>pick([...Array(S.opt).keys()].map(o=>qPos(i,o)),L,grid().r));
+  const id=[...Array(S.idn).keys()].map(c=>pick([...Array(10).keys()].map(d=>idPos(c,d)),"0123456789").a).join("");
+  const ans=[...Array(S.n).keys()].map(i=>pick([...Array(S.opt).keys()].map(o=>qPos(i,o)),L,grid().r,(S.key[i]||"").length>1));
   return {id,ans};
 }
 function record(id,a,check){
@@ -224,11 +226,11 @@ function grade(r){
   return new Promise(next=>{
     const bad=r.ans.map((q,i)=>q.warn?i:-1).filter(i=>i>=0),idOk=r.id.length===S.idn&&/^\d+$/.test(r.id);
     if(idOk&&!bad.length){record(r.id,r.ans.map(q=>q.a),"");return next()}
-    $("result").innerHTML='<p class="bad"><b>尚未記分，請對照紙本確認</b></p>'+(idOk?"":'<p class="bad">學號錯誤：不是完整的 '+S.idn+' 碼，或同一列塗了兩格。</p>')+`<label>學號<input id="fid" inputmode="numeric" maxlength="${S.idn}" value="${idOk?r.id:""}" placeholder="輸入 ${S.idn} 碼學號"></label>`+bad.map(i=>`<label>第 ${i+1} 題（空白、重複或太淡）<select data-q="${i}">${["",...L.slice(0,S.opt),"多"].map(o=>`<option value="${o}"${r.ans[i].a===o?" selected":""}>${o===""?"空白":o==="多"?"塗了多格":o}</option>`).join("")}</select></label>`).join("")+'<p id="err" class="bad"></p><button class="btn" id="okbtn">確認並記分</button><button class="btn" id="skip">不記錄，稍後重掃</button>';
+    $("result").innerHTML='<p class="bad"><b>尚未記分，請對照紙本確認</b></p>'+(idOk?"":'<p class="bad">學號錯誤：不是完整的 '+S.idn+' 碼，或同一列塗了兩格。</p>')+`<label>學號<input id="fid" inputmode="numeric" maxlength="${S.idn}" value="${idOk?r.id:""}" placeholder="輸入 ${S.idn} 碼學號"></label>`+bad.map(i=>`<label>第 ${i+1} 題${S.key[i].length>1?"（複選）":""}：請輸入學生塗的選項，空白代表未作答<input data-q="${i}" value="${esc(r.ans[i].a)}" autocapitalize="characters"></label>`).join("")+'<p id="err" class="bad"></p><button class="btn" id="okbtn">確認並記分</button><button class="btn" id="skip">不記錄，稍後重掃</button>';
     $("okbtn").onclick=()=>{
       const id=$("fid").value.trim();
       if(id.length!==S.idn||!/^\d+$/.test(id)){$("err").textContent=`學號必須是 ${S.idn} 位數字。`;return}
-      const a=r.ans.map(q=>q.a);document.querySelectorAll("[data-q]").forEach(s=>a[s.dataset.q]=s.value);
+      const a=r.ans.map(q=>q.a);document.querySelectorAll("[data-q]").forEach(s=>a[s.dataset.q]=norm(s.value));
       record(id,a,bad.map(i=>i+1).join(" "));next();
     };
     $("skip").onclick=()=>{$("result").textContent="這張沒有記錄。";next()};
