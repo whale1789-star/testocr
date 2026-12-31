@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-Hant"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>小布答案卡閱卷機</title>
+<title>小布答案卡閱卷系統</title>
 <meta name="claude:search" content="設定題數與標準答案，產生可列印的答案卡，再用手機拍照自動閱卷並匯出成績。">
 <style>
 :root{--bg:#f3f6f5;--card:#fff;--ink:#14211f;--mut:#5c6b68;--line:#cfd9d6;--acc:#0b6e5f;--on:#fff;--bad:#b3261e;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
@@ -27,8 +27,27 @@ video{width:100%;max-height:55vh;background:#000}.btn{text-align:center}@media(m
 body.scanning{overflow:hidden}body.scanning #result{display:none}
 body.scanning #result.show{display:block;position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 48px);max-height:65%;overflow:auto;z-index:30;background:var(--card);color:var(--ink);border:2px solid var(--acc);border-radius:12px;padding:12px}
 .score{font-size:2.5rem;font-weight:700}.bad{color:var(--bad)}textarea{width:100%}
+
+/* 版面美化：靈感來自答案卡的定位方塊與塗黑圓圈 */
+[hidden]{display:none!important}
+header{position:relative;background:#123f49;color:#fff;border-radius:16px;padding:28px 20px 20px;text-align:center;margin-bottom:16px}
+header::before,header::after{content:"";position:absolute;top:10px;width:12px;height:12px;background:#fff}header::before{left:10px}header::after{right:10px}
+header h1{margin:0;font-size:clamp(1.3rem,6vw,1.9rem);letter-spacing:.05em;color:#fff}
+header p{display:flex;justify-content:center;gap:12px;margin:12px 0 0}header i{width:14px;height:14px;border-radius:50%;border:2px solid #ffd166}header i.on{background:#ffd166}
+nav{border:0;background:var(--card);border-radius:12px;padding:4px;gap:4px;box-shadow:0 0 0 1px var(--line)}
+nav button{border:0;border-radius:9px}nav button[aria-selected=true]{background:var(--acc);color:var(--on)}
+section,#bar,#gate,#wait,#admin{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:16px}
+#gate{text-align:center;padding:32px 16px}
+input,select,textarea{border-radius:10px;padding:10px;background:var(--bg);color:var(--ink);border:1px solid var(--line)}
+#bar select{margin-bottom:8px}#bar>p:first-child{display:flex;justify-content:space-between;align-items:center;margin-top:0}
+#bar button,#users button{background:transparent;color:var(--acc);border:1.5px solid var(--acc);border-radius:999px;padding:6px 14px;margin:2px}
+.btn{border-radius:999px;font-weight:700;min-height:48px}
+button:focus-visible,input:focus-visible,select:focus-visible,.file:focus-visible{outline:3px solid #e0a100;outline-offset:2px}
+.q{padding:6px 4px;border-bottom:1px solid var(--line)}.q small{color:var(--acc);font-weight:700}
+h2{font-size:1.15rem;border-left:6px solid var(--acc);padding-left:10px}
+.score{color:var(--acc)}
 </style></head><body><main>
-<h1>小布答案卡閱卷機</h1>
+<header><h1>小布答案卡閱卷系統</h1><p aria-hidden="true"><i></i><i></i><i class="on"></i><i></i></p></header>
 <div id="gate"><p>老師請先登入。</p><button class="btn" id="login">用 Google 帳號登入</button></div>
 <div id="wait" hidden><p><span id="me"></span>，你的帳號尚未獲得授權，請聯絡管理員。授權後本頁會自動開通。</p><button class="btn" onclick="document.getElementById('logout').click()">登出</button></div>
 <details id="admin" hidden><summary>使用者授權管理</summary><div id="users"></div></details>
@@ -56,7 +75,7 @@ body.scanning #result.show{display:block;position:fixed;left:12px;right:12px;top
 
 <section hidden>
 <p>把答案卡放在深色桌面上拍攝。四個角的黑色方塊都要入鏡，避免陰影和反光。</p>
-<button class="btn" id="cam">開始連續掃描</button><label class="btn">選擇照片（可多張）<input id="photo" type="file" accept="image/*" multiple hidden></label>
+<button class="btn" id="cam">開始連續掃描</button><label class="btn">上傳照片或 PDF（可多個）<input id="photo" type="file" accept="image/*,application/pdf" multiple hidden></label>
 <label>淡筆跡靈敏度<select id="sens"><option value="0.06">高（很淡也算）</option><option value="0.09">標準</option><option value="0.13">低（需塗較深）</option></select></label>
 <div id="live" hidden><video id="video" playsinline muted></video><p id="status" role="status"></p><button class="btn" id="close">結束掃描</button></div>
 <div id="result" aria-live="polite"></div>
@@ -238,14 +257,28 @@ function grade(r){
 }
 const ready=()=>{if(!missing())return true;$("result").innerHTML='<p class="bad">請先到「設定答案」完成所有題目。</p>';return false};
 const load=f=>new Promise((res,rej)=>{const i=new Image();i.onload=()=>{res(i);URL.revokeObjectURL(i.src)};i.onerror=rej;i.src=URL.createObjectURL(f)});
+// 圖檔與 PDF：PDF 每一頁當作一張答案卡
+async function pages(f){
+  if(f.type!=="application/pdf"&&!/\.pdf$/i.test(f.name))return [{name:f.name,get:()=>load(f)}];
+  const base="https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/";
+  const lib=await import(base+"pdf.min.mjs");lib.GlobalWorkerOptions.workerSrc=base+"pdf.worker.min.mjs";
+  const doc=await lib.getDocument({data:await f.arrayBuffer()}).promise;
+  return Array.from({length:doc.numPages},(_,i)=>({name:`${f.name} 第 ${i+1} 頁`,get:async()=>{
+    const page=await doc.getPage(i+1),v=page.getViewport({scale:1}),view=page.getViewport({scale:1800/Math.max(v.width,v.height)});
+    const c=document.createElement("canvas");c.width=view.width;c.height=view.height;
+    await page.render({canvasContext:c.getContext("2d"),viewport:view}).promise;return c;
+  }}));
+}
 $("photo").onchange=async e=>{
   const files=[...e.target.files];e.target.value="";if(!files.length||!ready())return;
-  stop();const failed=[];
-  for(let k=0;k<files.length;k++){
-    $("result").textContent=`辨識中 ${k+1}／${files.length}…`;await new Promise(r=>setTimeout(r,30));
-    try{const r=read(await load(files[k]));if(r)await grade(r);else failed.push(k+1)}catch(err){failed.push(k+1)}
+  stop();const failed=[],list_=[];
+  $("result").textContent="讀取檔案中…";
+  for(const f of files){try{list_.push(...await pages(f))}catch(err){failed.push(f.name)}}
+  for(let k=0;k<list_.length;k++){
+    $("result").textContent=`辨識中 ${k+1}／${list_.length}…`;await new Promise(r=>setTimeout(r,30));
+    try{const r=read(await list_[k].get());if(r)await grade(r);else failed.push(list_[k].name)}catch(err){failed.push(list_[k].name)}
   }
-  if(failed.length)$("result").insertAdjacentHTML("afterbegin",`<p class="bad">第 ${failed.join("、")} 張照片辨識失敗，請重拍。</p>`);
+  if(failed.length)$("result").insertAdjacentHTML("afterbegin",`<p class="bad">辨識失敗：${failed.map(esc).join("、")}</p>`);
 };
 // 連續掃描：同一結果連續兩次才記錄，同一張卡不重複記
 let stream=null,timer=0,prev="",done="",gone=0;
