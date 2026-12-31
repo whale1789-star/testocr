@@ -22,6 +22,10 @@ label{display:block;margin:10px 0}
 canvas{max-width:100%;height:auto;display:block;border:1px solid var(--line)}
 .wrap{overflow-x:auto}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid var(--line);padding:6px;text-align:left}
 video{width:100%;max-height:55vh;background:#000}.btn{text-align:center}@media(max-width:480px){.btn{display:block;width:100%}}
+#live:not([hidden]){position:fixed;inset:0;z-index:20;background:#000;color:#fff;display:flex;flex-direction:column;padding:env(safe-area-inset-top,0) 8px env(safe-area-inset-bottom,0)}
+#live video{flex:1;min-height:0;width:100%;max-height:none;object-fit:contain}#live p{text-align:center;margin:6px}#live .btn{align-self:center;margin:6px}
+body.scanning{overflow:hidden}body.scanning #result{display:none}
+body.scanning #result.show{display:block;position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 48px);max-height:65%;overflow:auto;z-index:30;background:var(--card);color:var(--ink);border:2px solid var(--acc);border-radius:12px;padding:12px}
 .score{font-size:2.5rem;font-weight:700}.bad{color:var(--bad)}textarea{width:100%}
 </style></head><body><main>
 <h1>答案卡閱卷機</h1>
@@ -53,7 +57,8 @@ video{width:100%;max-height:55vh;background:#000}.btn{text-align:center}@media(m
 <section hidden>
 <p>把答案卡放在深色桌面上拍攝。四個角的黑色方塊都要入鏡，避免陰影和反光。</p>
 <button class="btn" id="cam">開始連續掃描</button><label class="btn">選擇照片（可多張）<input id="photo" type="file" accept="image/*" multiple hidden></label>
-<div id="live" hidden><video id="video" playsinline muted></video><p id="status" role="status"></p></div>
+<label>淡筆跡靈敏度<select id="sens"><option value="0.06">高（很淡也算）</option><option value="0.09">標準</option><option value="0.13">低（需塗較深）</option></select></label>
+<div id="live" hidden><video id="video" playsinline muted></video><p id="status" role="status"></p><button class="btn" id="close">結束掃描</button></div>
 <div id="result" aria-live="polite"></div>
 <canvas id="view" hidden></canvas>
 <h2>成績清單</h2><div class="wrap" id="list"></div>
@@ -165,7 +170,7 @@ function squares(m,w,h){
 function read(img){
   const cv=$("view"),k=Math.min(1,1400/Math.max(img.width,img.height)),w=cv.width=Math.round(img.width*k),h=cv.height=Math.round(img.height*k),g=cv.getContext("2d");
   g.drawImage(img,0,0,w,h);
-  const m=binarize(g.getImageData(0,0,w,h).data,w,h),sq=squares(m,w,h);
+  const px=g.getImageData(0,0,w,h).data,m=binarize(px,w,h),sq=squares(m,w,h);
   const corners=[[0,0],[w,0],[w,h],[0,h]].map(c=>sq.slice().sort((p,q)=>Math.hypot(p[0]-c[0],p[1]-c[1])-Math.hypot(q[0]-c[0],q[1]-c[1]))[0]);
   if(sq.length<4||new Set(corners).size<4)return null;
   // 四角形狀要接近答案卡比例，否則視為抓錯定位點
@@ -188,10 +193,19 @@ function read(img){
   const Q=[solve([M[0],ref[2],C,ref[0]],[tl,tm,c,ml]),solve([ref[2],M[1],ref[1],C],[tm,tr,mr,c]),
     solve([ref[0],C,ref[3],M[3]],[ml,c,bm,bl]),solve([C,ref[1],M[2],ref[3]],[c,mr,br,bm])];
   T=(x,y)=>Q[(y<707?0:2)+(x<500?0:1)](x,y);
+  // 依灰階深淺判讀：每個圓圈和自己周圍的紙色比，再和同組最淡的圓圈比
+  const lum=(x,y)=>{const [u,v]=T(x,y),i=(Math.round(v)*w+Math.round(u))*4,l=.3*px[i]+.59*px[i+1]+.11*px[i+2];return Number.isNaN(l)?255:l};
+  const dark=([x,y],r)=>{
+    const ring=[...Array(12).keys()].map(k=>lum(x+Math.cos(k*Math.PI/6)*r*1.35,y+Math.sin(k*Math.PI/6)*r*1.35)).sort((a,b)=>a-b),paper=ring[8]||255;
+    let sum=0,n=0;for(let dy=-r*.7;dy<=r*.7;dy+=1.5)for(let dx=-r*.7;dx<=r*.7;dx+=1.5){if(dx*dx+dy*dy>r*r*.49)continue;sum+=Math.max(0,1-lum(x+dx,y+dy)/paper);n++}
+    return sum/n;
+  };
   const pick=(pts,labels,r=15)=>{
-    const v=pts.map(p=>ratio(p,r*.65)),on=v.map((x,i)=>x>.45?i:-1).filter(i=>i>=0),faint=v.some(x=>x>.25&&x<=.45);
+    const v=pts.map(p=>dark(p,r)),base=Math.min(...v),diff=v.map(x=>x-base),max=Math.max(...diff),min=+S.sens||.09;
+    const on=diff.map((x,i)=>x>=min&&x>=max*.55?i:-1).filter(i=>i>=0);
+    const doubt=diff.some((x,i)=>!on.includes(i)&&x>Math.max(min*.6,max*.35));
     g.lineWidth=2;g.strokeStyle="#00a878";on.forEach(i=>{const [u,y]=T(...pts[i]);g.beginPath();g.arc(u,y,w*r/900,0,7);g.stroke()});
-    return {a:on.length===1?labels[on[0]]:on.length?"多":"",warn:on.length>1||faint||!on.length};
+    return {a:on.length===1?labels[on[0]]:on.length?"多":"",warn:on.length!==1||doubt};
   };
   const id=[...Array(S.idn).keys()].map(c=>pick([...Array(10).keys()].map(d=>idPos(c,d)),"0123456789").a).join("").replace(/多/g,"?");
   const ans=[...Array(S.n).keys()].map(i=>pick([...Array(S.opt).keys()].map(o=>qPos(i,o)),L,grid().r));
@@ -235,7 +249,7 @@ $("photo").onchange=async e=>{
 let stream=null,timer=0,prev="",done="",gone=0;
 function beep(){try{navigator.vibrate&&navigator.vibrate(150);const o=ac.createOscillator();o.connect(ac.destination);o.frequency.value=880;o.start();o.stop(ac.currentTime+.12)}catch(e){}}
 let ac=null;
-function stop(){clearTimeout(timer);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;$("live").hidden=true;$("cam").textContent="開始連續掃描"}
+function stop(){clearTimeout(timer);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;$("live").hidden=true;document.body.classList.remove("scanning");$("cam").textContent="開始連續掃描"}
 let hits=0;
 async function tick(){
   const my=stream;
@@ -248,7 +262,7 @@ async function tick(){
     else{
       gone=0;const sig=r.id+"|"+r.ans.map(q=>q.a||"-").join("");
       if(sig===done)$("status").textContent="已記錄，請換下一張";
-      else if(sig===prev&&++hits>=2){done=sig;beep();$("status").textContent="請看下方結果";await grade(r);if(stream!==my)return;$("status").textContent="請換下一張"}
+      else if(sig===prev&&++hits>=2){done=sig;beep();$("status").textContent="請看浮動訊息";await grade(r);if(stream!==my)return;$("status").textContent="請換下一張"}
       else{if(sig!==prev)hits=0;$("status").textContent="辨識中，請拿穩"}
       prev=sig;
     }
@@ -262,10 +276,14 @@ $("cam").onclick=async()=>{
   $("cam").disabled=true;
   try{
     stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment",width:{ideal:1920},height:{ideal:1440}}});
-    $("video").srcObject=stream;$("live").hidden=false;$("cam").textContent="停止掃描";prev=done="";await $("video").play();tick();
+    $("video").srcObject=stream;$("live").hidden=false;document.body.classList.add("scanning");$("result").replaceChildren();$("result").classList.remove("show");$("status").textContent="請把整張答案卡放進畫面";$("cam").textContent="停止掃描";prev=done="";await $("video").play();tick();
   }catch(e){stop();$("result").innerHTML='<p class="bad">這裡無法開啟鏡頭。請改用手機的 Safari 或 Chrome 開啟本頁並允許相機，或按「選擇照片」一次選多張。</p>'}
   $("cam").disabled=false;
 };
+$("close").onclick=stop;
+// 浮動結果：成績顯示 4 秒後收起；需要確認的項目會留到處理完
+let toast=0;
+new MutationObserver(()=>{const box=$("result");clearTimeout(toast);box.classList.toggle("show",box.childNodes.length>0);if(!$("okbtn"))toast=setTimeout(()=>box.classList.remove("show"),4000)}).observe($("result"),{childList:true});
 document.addEventListener("visibilitychange",()=>{if(document.hidden)stop()});
 function list(){$("list").innerHTML=S.recs.length?"<table><tr><th>座號</th><th>分數</th><th>答對</th><th>考試</th></tr>"+S.recs.map(r=>`<tr><td>${esc(r.id)}</td><td>${r.score}</td><td>${r.ok}/${r.n}</td><td>${esc(r.title)}</td></tr>`).join("")+"</table>":"<p>還沒有成績，拍第一張答案卡開始。</p>"}
 $("csv").onclick=async()=>{
@@ -274,5 +292,5 @@ $("csv").onclick=async()=>{
 };
 let armed=false;
 $("clear").onclick=e=>{if(!armed){armed=true;e.target.textContent="再按一次確認清除";return}armed=false;e.target.textContent="清除成績";S.recs=[];save();list()};
-show(S.tab||0);refresh();list();
+$("sens").value=S.sens||"0.09";$("sens").onchange=e=>{S.sens=e.target.value;save()};show(S.tab||0);refresh();list();
 </script><script type="module" src="cloud.js"></script></body></html>
