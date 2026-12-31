@@ -255,7 +255,7 @@ function grade(r){
     $("skip").onclick=()=>{$("result").textContent="這張沒有記錄。";next()};
   });
 }
-const ready=()=>{if(!missing())return true;$("result").innerHTML='<p class="bad">請先到「設定答案」完成所有題目。</p>';return false};
+const ready=()=>{const m=missing();if(!m)return true;const t=`還有 ${m} 題沒有標準答案。請先選擇試卷，並到「設定答案」完成所有題目。`;$("result").innerHTML=`<p class="bad">${t}</p>`;alert(t);return false};
 const load=f=>new Promise((res,rej)=>{const i=new Image();i.onload=()=>{res(i);URL.revokeObjectURL(i.src)};i.onerror=rej;i.src=URL.createObjectURL(f)});
 // 圖檔與 PDF：PDF 每一頁當作一張答案卡
 async function pages(f){
@@ -308,11 +308,11 @@ $("cam").onclick=async()=>{
   if(stream)return stop();
   if(!ready())return;
   try{ac=ac||new AudioContext()}catch(e){}
-  $("cam").disabled=true;
+  $("cam").disabled=true;$("cam").textContent="開啟鏡頭中，請按允許…";
   try{
     stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment",width:{ideal:1920},height:{ideal:1440}}});
     $("video").srcObject=stream;$("live").hidden=false;document.body.classList.add("scanning");$("result").replaceChildren();$("result").classList.remove("show");$("status").textContent="請把整張答案卡放進畫面";$("cam").textContent="停止掃描";prev=done="";await $("video").play();tick();
-  }catch(e){stop();$("result").innerHTML='<p class="bad">這裡無法開啟鏡頭。請改用手機的 Safari 或 Chrome 開啟本頁並允許相機，或按「選擇照片」一次選多張。</p>'}
+  }catch(e){stop();alert("無法開啟鏡頭（"+e.name+"）");$("result").innerHTML='<p class="bad">這裡無法開啟鏡頭。請改用手機的 Safari 或 Chrome 開啟本頁並允許相機，或按「選擇照片」一次選多張。</p>'}
   $("cam").disabled=false;
 };
 $("close").onclick=stop;
