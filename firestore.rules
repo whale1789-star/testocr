@@ -1,0 +1,29 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isAdmin() {
+      return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+    function approved() {
+      return isAdmin() ||
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.approved == true;
+    }
+    // 管理員名單只能在 Firebase 主控台新增
+    match /admins/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+    }
+    match /users/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['email', 'name', 'approved'])
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.approved == false;
+      allow update, delete: if isAdmin();
+    }
+    match /teachers/{uid}/{document=**} {
+      allow read, write: if signedIn() && request.auth.uid == uid && approved();
+    }
+  }
+}
