@@ -150,3 +150,23 @@ function clearLast(){
   const v=el("view");v.getContext("2d").clearRect(0,0,v.width,v.height);v.hidden=true;
 }
 ["cls","sub","exam"].forEach(i=>el(i).addEventListener("change",clearLast));
+
+// 刪除試卷：連同這份試卷的全部成績
+const delBtn=document.createElement("button");
+delBtn.textContent="刪除試卷";delBtn.style.cssText="color:var(--bad);border-color:var(--bad)";
+el("saveExam").after(delBtn);
+delBtn.onclick=async()=>{
+  if(!exam)return alert("請先選擇要刪除的試卷。");
+  const {id,title}=exam;delBtn.disabled=true;
+  try{
+    const docs=(await F.getDocs(col("exams",id,"results"))).docs;
+    if(confirm(`確定要永久刪除試卷「${title}」嗎？\n標準答案和 ${docs.length} 筆成績會一併刪除，無法復原。`)){
+      clearTimeout(timers[id]);leaveExam();clearLast();
+      for(let i=0;i<docs.length;i+=400){const b=F.writeBatch(db);docs.slice(i,i+400).forEach(d=>b.delete(d.ref));await b.commit()}
+      await F.deleteDoc(ref("exams",id));
+      el("exam").value="";await loadAll();
+      el("quick").value="";say("試卷已刪除。請選擇或新增試卷。");
+    }
+  }catch(e){fail(e)}
+  delBtn.disabled=false;
+};
