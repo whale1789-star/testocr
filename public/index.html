@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-Hant"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>答案卡閱卷機</title>
+<title>小布答案卡閱卷機</title>
 <meta name="claude:search" content="設定題數與標準答案，產生可列印的答案卡，再用手機拍照自動閱卷並匯出成績。">
 <style>
 :root{--bg:#f3f6f5;--card:#fff;--ink:#14211f;--mut:#5c6b68;--line:#cfd9d6;--acc:#0b6e5f;--on:#fff;--bad:#b3261e;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
@@ -28,7 +28,7 @@ body.scanning{overflow:hidden}body.scanning #result{display:none}
 body.scanning #result.show{display:block;position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 48px);max-height:65%;overflow:auto;z-index:30;background:var(--card);color:var(--ink);border:2px solid var(--acc);border-radius:12px;padding:12px}
 .score{font-size:2.5rem;font-weight:700}.bad{color:var(--bad)}textarea{width:100%}
 </style></head><body><main>
-<h1>答案卡閱卷機</h1>
+<h1>小布答案卡閱卷機</h1>
 <div id="gate"><p>老師請先登入。</p><button class="btn" id="login">用 Google 帳號登入</button></div>
 <div id="wait" hidden><p><span id="me"></span>，你的帳號尚未獲得授權，請聯絡管理員。授權後本頁會自動開通。</p><button class="btn" onclick="document.getElementById('logout').click()">登出</button></div>
 <details id="admin" hidden><summary>使用者授權管理</summary><div id="users"></div></details>
