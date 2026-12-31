@@ -137,9 +137,16 @@ el("clear").onclick=async()=>{
     if(!docs.length)alert("這份試卷沒有成績。");
     else if(confirm(`確定要永久刪除「${title}」的 ${docs.length} 筆成績嗎？刪除後無法復原。`)){
       for(let i=0;i<docs.length;i+=400){const b=F.writeBatch(db);docs.slice(i,i+400).forEach(d=>b.delete(d.ref));await b.commit()}
-      el("result").replaceChildren();
+      clearLast();
       alert("已刪除。");
     }
   }catch(e){fail(e)}
   btn.disabled=false;
 };
+
+// 清掉最後一次掃描的照片與成績；刪除成績或切換班級、科目、試卷時使用
+function clearLast(){
+  el("result").replaceChildren();
+  const v=el("view");v.getContext("2d").clearRect(0,0,v.width,v.height);v.hidden=true;
+}
+["cls","sub","exam"].forEach(i=>el(i).addEventListener("change",clearLast));
