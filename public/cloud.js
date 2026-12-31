@@ -49,7 +49,6 @@ el("csv").onclick=()=>{
   const q=v=>'"'+String(v??"").replace(/^([=+\-@])/,"'$1").replace(/"/g,'""')+'"';
   download("scores.csv","\ufeff"+[["學號","姓名","分數","答對","題數","人工確認題號"],...S.recs.map(r=>[r.id,students[r.id],r.score,r.ok,r.n,r.check])].map(a=>a.map(q).join(",")).join("\n"));
 };
-el("clear").hidden=true;
 
 el("cls").onchange=el("sub").onchange=()=>{leaveExam();el("exam").value="";fillExams()};
 el("exam").onchange=e=>openExam(e.target.value);
@@ -126,3 +125,21 @@ refresh=()=>{
     .catch(e=>say("儲存失敗（"+(e.code||e.message)+"），請重新整理後確認答案。")),800);
 };
 el("exam").addEventListener("change",()=>{el("quick").value="";say(exam?"已載入，修改會自動儲存。":"請先選擇或新增試卷，答案才會儲存。")});
+
+// 刪除目前試卷在雲端的全部成績
+el("clear").textContent="刪除本試卷成績";
+el("clear").onclick=async()=>{
+  if(!exam)return alert("請先選擇試卷。");
+  const {id,title}=exam,btn=el("clear");
+  btn.disabled=true;
+  try{
+    const docs=(await F.getDocs(col("exams",id,"results"))).docs;
+    if(!docs.length)alert("這份試卷沒有成績。");
+    else if(confirm(`確定要永久刪除「${title}」的 ${docs.length} 筆成績嗎？刪除後無法復原。`)){
+      for(let i=0;i<docs.length;i+=400){const b=F.writeBatch(db);docs.slice(i,i+400).forEach(d=>b.delete(d.ref));await b.commit()}
+      el("result").replaceChildren();
+      alert("已刪除。");
+    }
+  }catch(e){fail(e)}
+  btn.disabled=false;
+};
