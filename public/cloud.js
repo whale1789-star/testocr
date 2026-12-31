@@ -170,3 +170,33 @@ delBtn.onclick=async()=>{
   }catch(e){fail(e)}
   delBtn.disabled=false;
 };
+
+// 刪除班級或科目：底下的試卷和成績一併刪除
+async function removeDocs(refs){
+  for(let i=0;i<refs.length;i+=400){const b=F.writeBatch(db);refs.slice(i,i+400).forEach(r=>b.delete(r));await b.commit()}
+}
+function deleteGroup(kind,selectId,field,label){
+  const btn=document.createElement("button");
+  btn.textContent="刪除"+label;btn.style.cssText="color:var(--bad);border-color:var(--bad)";
+  delBtn.before(btn);
+  btn.onclick=async()=>{
+    const id=el(selectId).value,item=data[kind].find(x=>x.id===id);
+    if(!item)return alert(`請先選擇要刪除的${label}。`);
+    btn.disabled=true;
+    try{
+      const exams=(await F.getDocs(col("exams"))).docs.filter(d=>d.data()[field]===id);
+      const results=[];
+      for(const x of exams)results.push(...(await F.getDocs(col("exams",x.id,"results"))).docs.map(d=>d.ref));
+      const extra=kind==="classes"?"、學生名單":"";
+      if(confirm(`確定要永久刪除${label}「${item.name}」嗎？\n${exams.length} 份試卷、${results.length} 筆成績${extra}會一併刪除，無法復原。`)){
+        exams.forEach(x=>clearTimeout(timers[x.id]));leaveExam();clearLast();
+        await removeDocs([...results,...exams.map(d=>d.ref),ref(kind,id)]);
+        el(selectId).value="";el("exam").value="";el("quick").value="";el("names").value="";
+        await loadAll();say(label+"已刪除。");
+      }
+    }catch(e){fail(e)}
+    btn.disabled=false;
+  };
+}
+deleteGroup("classes","cls","classId","班級");
+deleteGroup("subjects","sub","subjectId","科目");
