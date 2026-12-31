@@ -105,3 +105,24 @@ onAuthStateChanged(auth,async u=>{
     watch.push(F.onSnapshot(mine,d=>setAccess(d.data()?.approved===true),()=>setAccess(false)));
   }catch(e){fail(e)}
 });
+
+// 自動儲存：試卷設定或答案一有變動，稍候即寫入雲端（依老師、試卷分開存）
+const note=document.createElement("p"),timers={};
+note.setAttribute("role","status");el("quick").closest("label").before(note);
+const say=t=>note.textContent=t;
+say("請先選擇或新增試卷，答案才會儲存。");
+el("saveExam").hidden=true;
+const redraw=refresh;
+refresh=()=>{
+  redraw();
+  if(!exam){say("尚未選擇試卷，目前的答案不會儲存到雲端。");return}
+  const id=exam.id,value=settings(),x=data.exams.find(e=>e.id===id);
+  if(!x||Object.keys(value).every(k=>JSON.stringify(value[k])===JSON.stringify(x[k])))return;
+  Object.assign(x,value);say("儲存中…");
+  clearTimeout(timers[id]);
+  const target=ref("exams",id);
+  timers[id]=setTimeout(()=>F.updateDoc(target,value)
+    .then(()=>say("已自動儲存"))
+    .catch(e=>say("儲存失敗（"+(e.code||e.message)+"），請重新整理後確認答案。")),800);
+};
+el("exam").addEventListener("change",()=>{el("quick").value="";say(exam?"已載入，修改會自動儲存。":"請先選擇或新增試卷，答案才會儲存。")});
